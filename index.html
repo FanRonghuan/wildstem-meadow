@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>小野花田 · Wildstem Meadow</title>
+<meta name="description" content="采一束野花，拉伸会回弹的花梗，插出自己的造型，再送一张手写花束卡片。">
+<style>
+  /* ===== 优先使用设备已有的手写字体 ===== */
+  @font-face {
+    font-family:'Inkfree';
+    src:local('Ink Free');
+    font-display:swap;
+  }
+  @font-face {
+    font-family:'BrushScript';
+    src:local('Brush Script MT');
+    font-display:swap;
+  }
+  @font-face {
+    font-family:'Kunstler';
+    src:local('Kunstler Script');
+    font-display:swap;
+  }
+  @font-face {
+    font-family:'SegoePrint';
+    src:local('Segoe Print');
+    font-display:swap;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { width:100%; height:100%; overflow:hidden; }
+  body {
+    font-family:'SegoePrint', 'Inkfree', 'Bradley Hand', 'Segoe Print', cursive, sans-serif;
+    background:#2c4a1e;
+    touch-action:none;
+    user-select:none; -webkit-user-select:none;
+  }
+  .script { font-family:'BrushScript','Kunstler',cursive; font-weight:400; }
+
+  /* ================= 首屏：一朵花开 ================= */
+  #intro {
+    position:fixed; inset:0; z-index:300;
+    background:#1e3a19;
+    display:flex; align-items:center; justify-content:center;
+    transition:opacity 1.1s ease;
+  }
+  #intro.fade { opacity:0; pointer-events:none; }
+  #introGlow {
+    position:absolute; width:60px; height:60px; border-radius:50%;
+    background:radial-gradient(circle, rgba(255,255,230,.5), transparent 70%);
+    animation:glowSpread 1.8s ease-out .3s forwards;
+  }
+  @keyframes glowSpread { to { transform:scale(14); opacity:0; } }
+  #introFlower {
+    width:min(34vw, 220px);
+    transform:scale(0) rotate(-30deg);
+    animation:bloomIn 1.6s cubic-bezier(.34,1.4,.64,1) .25s forwards;
+    filter:drop-shadow(0 0 34px rgba(255,255,230,.45));
+  }
+  @keyframes bloomIn { to { transform:scale(1) rotate(0deg); } }
+
+  /* ================= 花田 ================= */
+  #meadow {
+    position:fixed; inset:0;
+    overflow:hidden;
+    opacity:0; transition:opacity 1.2s ease .15s;
+  }
+  #meadow.on { opacity:1; }
+  /* 背景层：比视口大一圈，左右平移时不露边 */
+  #bgLayer {
+    position:absolute; top:-30px; bottom:-30px; left:-70px; right:-70px;
+    z-index:0;
+    background:url("assets/bg.jpg") center/cover no-repeat;
+  }
+  #meadow::before {
+    content:""; position:absolute; inset:0; pointer-events:none; z-index:3;
+    background:
+      linear-gradient(168deg,rgba(4,29,11,.39),rgba(6,30,12,.28) 52%,rgba(5,24,11,.16)),
+      radial-gradient(95% 90% at 50% 55%, transparent 43%, rgba(3,18,6,.24) 100%);
+  }
+
+  .mote {
+    position:absolute; border-radius:50%; pointer-events:none; z-index:2;
+    background:radial-gradient(circle, rgba(255,255,230,.9), rgba(255,255,220,0) 70%);
+    animation:drift var(--dd) linear var(--ddel) infinite; opacity:0;
+  }
+  @keyframes drift {
+    0% { transform:translate(0,0); opacity:0; }
+    15% { opacity:.85; } 85% { opacity:.5; }
+    100% { transform:translate(var(--dx), -110vh); opacity:0; }
+  }
+
+  .flower {
+    position:absolute; z-index:4;
+    /* 旋转支点落在花头下方，让花沿看不见的茎轻摆。 */
+    transform-origin:50% 190%;
+    animation:sway var(--d) ease-in-out var(--del) infinite alternate;
+    cursor:pointer;
+  }
+  .flower img {
+    display:block; width:100%; height:auto; pointer-events:none;
+    transition:filter .28s ease;
+    filter:drop-shadow(0 6px 8px rgba(0,20,0,.35));
+  }
+  @media (hover:hover) {
+    .flower:hover img { filter:brightness(1.055) drop-shadow(0 7px 9px rgba(0,20,0,.38)); }
+  }
+  @keyframes sway {
+    from { transform:rotate(-.65deg); }
+    to   { transform:rotate(.65deg); }
+  }
+  @media(prefers-reduced-motion:reduce){ .flower { animation:none; } }
+  .flower.picked { pointer-events:none; }
+  .flower.picked img { visibility:hidden; }
+  .flower:has(.flower-guide) { z-index:5; }
+
+  .falling-stem { position:absolute; inset:0; pointer-events:none; z-index:5; }
+  .falling-stem svg { position:absolute; width:100%; height:100%; overflow:visible; }
+  .falling-stem .b-flower { pointer-events:none; }
+  .petal { position:fixed; z-index:159; border-radius:60% 40% 60% 40%; pointer-events:none; }
+
+  /* ================= 顶栏 / 提示 ================= */
+  #hint {
+    position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip-path:inset(50%); white-space:nowrap; pointer-events:none;
+  }
+  .flower-guide {
+    position:absolute; left:50%; top:50%; width:156px; height:156px;
+    transform:translate(-50%,-50%); overflow:visible; pointer-events:none;
+    filter:drop-shadow(0 1px 2px rgba(3,16,5,.92)) drop-shadow(0 0 5px rgba(5,26,8,.63));
+    opacity:1; transition:opacity .55s ease;
+  }
+  .flower-guide text {
+    fill:#fffef7; font:600 16px 'Segoe UI',Arial,sans-serif; letter-spacing:.2px;
+    paint-order:stroke fill; stroke:rgba(7,29,10,.55); stroke-width:1.5px; stroke-linejoin:round;
+  }
+  .guide-orbit { transform-origin:78px 78px; }
+  #meadow.on .guide-orbit, #cursorBunch .guide-orbit {
+    animation:guideTurn 3.6s cubic-bezier(.32,.05,.2,1) var(--wait,.45s) both,
+              guideIn .65s ease var(--wait,.45s) both;
+  }
+  @keyframes guideIn { from { opacity:0; } to { opacity:1; } }
+  @keyframes guideTurn { from { transform:rotate(-360deg); } to { transform:rotate(0deg); } }
+  .flower-guide.dismissed { opacity:0; }
+  #cursorBunch .flower-guide { top:-40px; }
+  @media(prefers-reduced-motion:reduce){
+    #meadow.on .guide-orbit, #cursorBunch .guide-orbit { animation:guideIn .65s ease both; }
+  }
+
+  /* ================= 吸附在鼠标上的花 ================= */
+  #cursorBunch {
+    position:fixed; z-index:150; pointer-events:none;
+    left:0; top:0; display:none; width:0; height:0;
+  }
+  #cursorBunch.on, #cursorBunch:has(.flower-guide) { display:block; }
+  #cursorBunch img {
+    position:absolute; width:52px; height:52px; object-fit:contain;
+    left:calc(var(--ox) - 26px); top:calc(var(--oy) - 26px);
+    transition:left .26s ease-out,top .26s ease-out;
+    filter:drop-shadow(0 4px 8px rgba(0,20,0,.4));
+    animation:bunchWobble 2.2s ease-in-out var(--wd, 0s) infinite alternate;
+  }
+  @keyframes bunchWobble {
+    from { transform:rotate(calc(var(--rr) - 3deg)); }
+    to   { transform:rotate(calc(var(--rr) + 3deg)); }
+  }
+  @media(prefers-reduced-motion:reduce){ #cursorBunch img { animation:none; transition:none; } }
+
+  /* ================= 右下角花瓶卡片 ================= */
+  :root { --dock-w:138px; --dock-h:98px; --dock-r:28px; --dock-gap:12px; --panel-edge:18px; }
+  #vaseCard {
+    position:fixed; z-index:120;
+    right:calc(var(--panel-edge) + var(--dock-gap));
+    bottom:calc(max(var(--panel-edge),env(safe-area-inset-bottom)) + var(--dock-gap));
+    width:var(--dock-w); height:var(--dock-h); border-radius:var(--dock-r);
+    appearance:none; border:0; background:#f1efe9;
+    display:grid; place-items:center; cursor:pointer;
+    transition:opacity .15s ease .21s;
+  }
+  #vaseCard img.vase { width:calc(var(--dock-h)*.66); height:auto; pointer-events:none; transition:transform .22s ease; }
+  #vaseCard:active img.vase { transform:scale(.95); }
+  #vaseCard:focus-visible { outline:2px solid #fff; outline-offset:4px; }
+  #vaseCard[aria-expanded="true"] {
+    opacity:0; pointer-events:none; transition-delay:0s;
+  }
+
+  /* ================= 右侧花束面板 ================= */
+  #panel {
+    position:fixed; top:var(--panel-edge); right:var(--panel-edge);
+    bottom:max(var(--panel-edge),env(safe-area-inset-bottom)); z-index:130;
+    width:min(400px, 34vw);
+    border-radius:28px;
+    background:#f8f5ec;
+    box-shadow:0 18px 50px rgba(10,25,5,.4);
+    display:flex; flex-direction:column;
+    padding:22px 22px 14px;
+    /* 只展开可见区域，花梗与瓶口的坐标在动画中保持不变。 */
+    clip-path:inset(calc(100% - var(--dock-h) - var(--dock-gap)) var(--dock-gap)
+                    var(--dock-gap) calc(100% - var(--dock-w) - var(--dock-gap)) round var(--dock-r));
+    visibility:hidden; pointer-events:none; opacity:0;
+    transition:clip-path .36s cubic-bezier(.55,0,.35,1),opacity .13s ease .23s,visibility 0s .36s;
+  }
+  #panel.open {
+    clip-path:inset(0 round var(--dock-r));
+    visibility:visible; pointer-events:auto; opacity:1;
+    transition:clip-path .44s cubic-bezier(.22,.78,.23,1),opacity .12s ease;
+  }
+  #panel > * { opacity:0; transition:opacity .14s ease; }
+  #panel.open > * { opacity:1; transition:opacity .22s ease .12s; }
+  @media(prefers-reduced-motion:reduce){
+    #panel, #panel.open, #panel > *, #panel.open > *, #vaseCard { transition:none; }
+  }
+
+  #panelHead { display:flex; align-items:center; justify-content:space-between; flex:0 0 auto; }
+  #panelTitle {
+    font-family:'Inkfree','SegoePrint',cursive; font-weight:400;
+    font-size:24px; color:#8a7a5c; letter-spacing:.02em;
+  }
+  .bouquet-action {
+    appearance:none; flex:0 0 46px; width:46px; height:46px; padding:0;
+    display:grid; place-items:center; border-radius:50%; border:1px solid #dadbd0;
+    background:transparent; color:#788268; cursor:pointer;
+    transition:background-color .18s, border-color .18s, transform .18s;
+  }
+  .bouquet-action svg {
+    width:19px; height:19px; fill:none; stroke:currentColor;
+    stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; pointer-events:none;
+  }
+  #chev svg { width:16px; height:16px; stroke-width:2.2; }
+  @media (hover:hover) { .bouquet-action:hover { background:#ebece2; border-color:#b9c0ab; } }
+  .bouquet-action:active { transform:scale(.95); }
+  .bouquet-action:focus-visible { outline:2px solid #758464; outline-offset:3px; }
+
+  #dropHint {
+    flex:0 0 auto; margin-top:14px;
+    border:1.5px dashed #d8cdb4; border-radius:18px;
+    padding:34px 16px; text-align:center;
+    color:#b3a582; font-size:13px; letter-spacing:.12em; line-height:2;
+    display:none;
+  }
+  #dropHint.show { display:block; }
+
+  #stage { touch-action:none; position:relative; flex:1 1 auto; margin-top:6px; min-height:0; }
+  /* 瓶身、花梗、前沿、花朵依次叠放。 */
+  #stemsSvg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; z-index:4; }
+  #vaseImg, #vaseFront {
+    position:absolute; left:50%; bottom:0;
+    width:min(var(--vase-width),60cqh); aspect-ratio:1;
+    transform:translateX(-50%);
+    z-index:6; pointer-events:none;
+  }
+  #vaseImg { z-index:3; filter:drop-shadow(0 12px 20px rgba(80,80,60,.28)); }
+  .b-flower {
+    position:absolute; width:var(--w);
+    cursor:grab; z-index:7;
+    touch-action:none;
+    filter:drop-shadow(0 5px 10px rgba(120,90,40,.22));
+  }
+  .b-flower:active { cursor:grabbing; }
+  .b-flower.dragging { z-index:20; animation:none; filter:drop-shadow(0 10px 18px rgba(120,90,40,.35)); }
+  .b-flower img { width:100%; display:block; pointer-events:none; }
+  #stage.pullZone > .b-flower.dragging { filter:drop-shadow(0 6px 10px rgba(140,85,45,.3)); }
+
+  /* 花瓶形态选择：颜色小圆点 */
+  #vaseDots {
+    flex:0 0 auto; display:flex; gap:12px; justify-content:center; align-items:center;
+    padding:12px 0 4px;
+  }
+  .vopt {
+    width:20px; height:20px; border-radius:50%; cursor:pointer;
+    border:2px solid transparent;
+    box-shadow:inset 0 0 0 1px rgba(120,110,80,.35), 0 2px 6px rgba(120,90,40,.18);
+    transition:transform .2s, border-color .2s;
+  }
+  .vopt:hover { transform:scale(1.25); }
+  .vopt.active { border-color:#a89b78; transform:scale(1.25); }
+
+  #panelFoot {
+    flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+    padding-top:8px;
+  }
+  #footTip {
+    font-family:'Inkfree','SegoePrint',cursive;
+    font-size:15px; color:#b3a582; letter-spacing:.02em;
+    text-align:center; line-height:1.7;
+  }
+
+  /* ================= 分享 Send flowers ================= */
+  #shareOverlay {
+    position:fixed; inset:0; z-index:250; display:none;
+    align-items:center; justify-content:center;
+    background:rgba(20,35,12,.55); backdrop-filter:blur(6px);
+  }
+  #shareOverlay.open { display:flex; }
+  .shareCard {
+    width:min(420px, 92vw); max-height:92vh; overflow:auto;
+    background:#faf8f1; border-radius:26px;
+    padding:24px 24px 20px; text-align:center;
+    box-shadow:0 24px 60px rgba(0,0,0,.35);
+  }
+  .shareCard .back {
+    text-align:left; color:#9a8a6c; cursor:pointer;
+    font-family:'Inkfree',cursive; font-size:20px;
+  }
+  .shareCard h3 {
+    font-family:'BrushScript',cursive; font-weight:400;
+    font-size:34px; color:#6f7d4a; margin:2px 0 6px;
+  }
+  #sharePreview {
+    width:100%; height:min(400px, 48vh); border-radius:16px;
+    background:#f3efe2; margin:10px 0 12px;
+    display:flex; align-items:center; justify-content:center; overflow:hidden;
+  }
+  #sharePreview canvas { max-width:100%; max-height:100%; border-radius:10px; display:block; }
+  .sbtn:disabled { opacity:.45; cursor:wait; }
+  #sharePreview .pvLoading {
+    color:#a99c7e; font-family:'Inkfree',cursive; font-size:21px; text-align:center; line-height:1.7;
+  }
+  #sharePreview .pvLoading .dot { animation:pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:.35} 50%{opacity:1} }
+  #noteInput {
+    width:100%; box-sizing:border-box; border:none; outline:none;
+    background:transparent; text-align:center;
+    font-family:'Inkfree',cursive; font-size:19px; color:#6f6348;
+    padding:6px 10px; margin-bottom:8px;
+    border-bottom:1px dashed #d8d0b8;
+  }
+  #noteInput::placeholder { color:#b3a582; }
+  .giftSigImg { max-width:78%; max-height:96px; }
+  #giftNote {
+    font-family:'Inkfree',cursive; font-size:18px; color:#8a7d60;
+    text-align:center; line-height:1.35; max-width:86%;
+  }
+  #signCanvas {
+    width:100%; height:120px; border-radius:14px;
+    background:#f0ece0; cursor:crosshair; touch-action:none;
+    display:block;
+  }
+  .signLabel {
+    font-family:'SegoePrint',cursive; font-size:12px; color:#b3a582;
+    margin:8px 0 6px;
+  }
+  .signLabel .clear { float:right; cursor:pointer; color:#c07a4a; }
+  .shareBtns { display:flex; gap:10px; justify-content:center; margin-top:12px; }
+  .sbtn {
+    border:none; cursor:pointer; border-radius:999px;
+    padding:12px 18px; font-family:'SegoePrint',cursive; font-size:14px;
+    display:flex; align-items:center; gap:6px;
+    transition:transform .2s;
+  }
+  .sbtn:hover { transform:scale(1.05); }
+  #linkBtn { background:#6f7d4a; color:#fff; }
+  #saveBtn { background:#fff; color:#6f7d4a; border:1px solid #d8d0b8; }
+
+  /* ================= 收礼卡片（可翻转） ================= */
+  #giftOverlay {
+    position:fixed; inset:0; z-index:260; display:none;
+    align-items:center; justify-content:center;
+    background:rgba(16,26,12,.22);
+  }
+  #giftOverlay.open { display:flex; }
+  .flip {
+    width:min(400px, 88vw); aspect-ratio:2/3;
+    perspective:1400px; cursor:pointer;
+  }
+  .flipInner {
+    position:relative; width:100%; height:100%;
+    transform-style:preserve-3d; transition:transform .9s cubic-bezier(.3,.8,.3,1);
+  }
+  .flip.flipped .flipInner { transform:rotateY(180deg); }
+  .face {
+    position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden;
+    background:#fbf9f2; border-radius:24px; overflow:hidden;
+    box-shadow:0 24px 60px rgba(20,30,15,.35);
+    display:flex; flex-direction:column; align-items:center;
+    padding:46px 38px 40px; text-align:center;
+  }
+  /* 可见性兜底：即使 3D 上下文被压平，静止时也只显示当前面；
+     翻转到一半（边缘不可见）再切换，避免突隐 */
+  .flip .face.back { visibility:hidden; }
+  .flip.flipped .face.back { visibility:visible; }
+  .flip.flipped .face.front { visibility:hidden; }
+  .flip.ready .face { transition:visibility 0s linear .45s; }
+  .face.front { justify-content:space-between; padding:13% 38px 10%; }
+  .face.back {
+    transform:rotateY(180deg); padding:0;
+    background:#f6f3ea;
+  }
+  .gf-mid { display:flex; flex-direction:column; align-items:center; gap:12px; }
+  .face .g1 {
+    font-family:'Inkfree','Segoe Print',cursive; font-weight:400;
+    font-size:23px; color:#37a18f; letter-spacing:.01em;
+  }
+  .face .g2 {
+    font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif;
+    font-size:12px; font-weight:400; color:#b4ac9d; letter-spacing:.16em;
+  }
+  .face .g3 {
+    display:flex; align-items:center; justify-content:center; min-height:96px;
+  }
+  .giftSigImg { max-width:78%; max-height:140px; }
+  .face .g4 {
+    font-family:'Inkfree','Segoe Print',cursive; font-weight:400;
+    font-size:21px; color:#37a18f;
+  }
+  .face.back #giftCanvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  #giftNote {
+    position:absolute; left:10%; right:10%; bottom:58px;
+    font-family:'Inkfree',cursive; font-size:20px; color:#6f6348; line-height:1.35;
+  }
+  #giftNote:not(:empty) {
+    background:rgba(255,255,255,.72); border-radius:16px; padding:8px 14px;
+    backdrop-filter:blur(2px);
+  }
+  .face.back .g4 {
+    position:absolute; left:0; right:0; bottom:18px; text-align:center;
+    font-size:18px; color:#8a7d60;
+  }
+  #giftMake {
+    position:absolute; bottom:3.5vh; left:50%; transform:translateX(-50%);
+    border:none; background:rgba(255,255,255,.94); color:#6f7d4a;
+    font-family:'Inkfree',cursive; font-size:20px;
+    padding:11px 26px; border-radius:999px; cursor:pointer;
+    box-shadow:0 8px 22px rgba(0,0,0,.22);
+  }
+
+  /* ================= Toast ================= */
+  #toast {
+    position:fixed; left:50%; bottom:120px; transform:translateX(-50%) translateY(20px);
+    z-index:280; background:rgba(60,40,20,.9); color:#fff;
+    font-size:13px; padding:10px 20px; border-radius:999px;
+    opacity:0; pointer-events:none; transition:all .35s;
+  }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* ================= 移动端 ================= */
+  @media (max-width: 760px) {
+    :root { --dock-w:108px; --dock-h:76px; --dock-r:23px; --dock-gap:4px; --panel-edge:12px; }
+    #panel {
+      top:auto; left:var(--panel-edge); width:auto; height:58vh; border-radius:var(--dock-r);
+    }
+  }
+
+  #stage.drop-ready { border-radius:18px; background:rgba(111,125,74,.09); outline:2px dashed #a4b17a; }
+  .flower { touch-action:none; }
+  .b-flower.dragging { transition:none; }
+  #stage { container-type:size; }
+  #toast { max-width:90vw; text-align:center; }
+  @media(max-width:760px){
+    #panel { height: min(70dvh,620px); padding:18px 16px 12px; bottom:max(12px,env(safe-area-inset-bottom)); }
+    #footTip { font-size:12px; }
+    #dropHint { padding:12px; margin-top:8px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== 首屏：一朵花开 ===== -->
+<div id="intro">
+  <div id="introGlow"></div>
+  <img id="introFlower" alt="A flower blooms">
+</div>
+
+<!-- ===== 花田 ===== -->
+<div id="meadow">
+  <div id="bgLayer"></div>
+  <div id="hint" role="status" aria-live="polite"><span>Tap a flower to pick it</span></div>
+</div>
+
+<!-- 吸附鼠标的花 -->
+<div id="cursorBunch"></div>
+
+<!-- 右下角花瓶卡片 -->
+<button id="vaseCard" aria-label="Open your vase" aria-controls="panel" aria-expanded="false">
+  <img class="vase" alt="">
+</button>
+
+<!-- 花束面板 -->
+<aside id="panel">
+  <div id="panelHead">
+    <div id="panelTitle"><span>Empty bouquet</span></div>
+    <button class="bouquet-action" type="button" id="chev" title="Collapse" aria-label="Collapse bouquet">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+  </div>
+  <div id="dropHint"><span>Pick your favorite flowers<br>then drop them here</span></div>
+  <div id="stage">
+    <svg id="stemsSvg"></svg>
+    <img id="vaseImg" alt="Vase">
+    <img id="vaseFront" alt="">
+  </div>
+  <div id="vaseDots"></div>
+  <div id="panelFoot">
+    <button class="bouquet-action" type="button" id="trashBtn" title="Clear bouquet" aria-label="Clear bouquet">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7h17M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2M5.6 9.4l.7 9.5a2 2 0 0 0 2 1.8h7.4a2 2 0 0 0 2-1.8l.7-9.5M10 10.5v6M14 10.5v6"/></svg>
+    </button>
+    <div id="footTip">Drag to arrange · Stretch to curl<br>Tap to turn · Pull down to remove</div>
+    <button class="bouquet-action" type="button" id="sendBtn" title="Send flowers" aria-label="Send flowers">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.6 9.8 16.7-6.3a.5.5 0 0 1 .6.6l-6.1 16.2a.6.6 0 0 1-1.1 0l-2.9-7.1-7.2-2.3a.6.6 0 0 1 0-1.1ZM10.8 13.2l8.9-8.7"/></svg>
+    </button>
+  </div>
+</aside>
+
+<div id="toast"><span>Link copied — share it with someone 🌷</span></div>
+
+<!-- ===== 分享 Send flowers ===== -->
+<div id="shareOverlay">
+  <div class="shareCard">
+    <div class="back" id="shareBack"><span>‹ Send flowers</span></div>
+    <h3>Send flowers</h3>
+    <div id="sharePreview"></div>
+    <input id="noteInput" type="text" maxlength="140" placeholder="Add a note (optional)">
+    <canvas id="signCanvas"></canvas>
+    <div class="signLabel"><span>Picked by — sign your name</span><span class="clear" id="signClear">clear ↺</span></div>
+    <div class="shareBtns">
+      <button class="sbtn" id="linkBtn"><span>🔗 Shareable Link</span></button>
+      <button class="sbtn" id="saveBtn"><span>⤓ Save</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 收礼卡片（可翻转） ===== -->
+<div id="giftOverlay">
+  <div class="flip" id="flipCard">
+    <div class="flipInner">
+      <div class="face front">
+        <div class="g1">A gift for you</div>
+        <div class="gf-mid">
+          <div class="g2">Picked by</div>
+          <div class="g3" id="giftName">a friend</div>
+        </div>
+        <div class="g4">Tap to reveal</div>
+      </div>
+      <div class="face back">
+        <canvas id="giftCanvas"></canvas>
+        <div id="giftNote"></div>
+        <div class="g4">Tap to flip back</div>
+      </div>
+    </div>
+  </div>
+  <button id="giftMake">Make your own</button>
+</div>
+
+<script src="assets/meadow-images.js"></script>
+<script>
+/* ================= 素材 ================= */
+var FLOWERS = [
+  { src:"assets/f1.png", color:"#f6c90e", w:1.00 },
+  { src:"assets/f2.png", color:"#f7a8c4", w:1.05 },
+  { src:"assets/f3.png", color:"#4a6fd4", w:0.95 },
+  { src:"assets/f4.png", color:"#8a5fc0", w:0.90 },
+  { src:"assets/f5.png", color:"#ff7a3c", w:1.10 },
+  { src:"assets/f6.png", color:"#ffffff", w:0.85 },
+  { src:"assets/f7.png", color:"#f2c94c", w:0.90 },
+  { src:"assets/f8.png", color:"#f2d8e0", w:1.00 },
+  { src:"assets/f9.png", color:"#f0b8c4", w:1.00 },
+  { src:"assets/f10.png", color:"#b8d4ec", w:1.00 },
+  { src:"assets/f11.png", color:"#7c2a5a", w:1.00 },
+  { src:"assets/f12.png", color:"#f0d0d8", w:1.05 },
+  { src:"assets/f13.png", color:"#f4b8cc", w:1.10 },
+  { src:"assets/f14.png", color:"#f5f2ea", w:1.10 },
+  { src:"assets/f15.png", color:"#f0c4d4", w:0.95 },
+  { src:"assets/f16.png", color:"#f7f3e6", w:0.95 },
+  { src:"assets/f17.png", name:"火焰嘉兰", color:"#df3835", w:1.08 },
+  { src:"assets/f18.png", name:"针垫花", color:"#f88636", w:1.04 },
+  { src:"assets/f19.png", name:"金黄兜兰", color:"#edca42", w:0.98 },
+  { src:"assets/f20.png", name:"爱尔兰风铃", color:"#a6c960", w:1.05 },
+  { src:"assets/f21.png", name:"淡粉波斯菊", color:"#e2aec6", w:1 },
+  { src:"assets/f22.png", name:"蓝花绿绒蒿", color:"#82b9e1", w:0.98 },
+  { src:"assets/f23.png", name:"西番莲", color:"#9d6db7", w:1.07 },
+  { src:"assets/f24.png", name:"流苏石竹", color:"#e767ae", w:1 },
+  { src:"assets/f25.png", name:"白鹭兰", color:"#edeede", w:1.08 },
+  { src:"assets/f26.png", name:"奶白栀子花", color:"#e7ddc2", w:1.05 }
+];
+
+/* 三种花瓶形态：neck = 瓶口相对图片顶部的比例，width = 面板内宽度占比，color = 选择圆点颜色 */
+var VASES = [
+  { src:"assets/vaseA.png", neck:0.115, center:.518, spread:.066, lip:[[0,.088],[.52,.093],[1,.088]], width:0.46, color:"#3a8f6f" },
+  { src:"assets/vaseB.png", neck:0.245, center:.473, spread:.039, lip:[[0,.246],[.40,.228],[.485,.198],[.53,.165],[1,.165]], width:0.46, color:"#4a9191" },
+  { src:"assets/vaseC.png", neck:0.268, center:.5, spread:.12, lip:[[0,.17],[.30,.17],[.38,.232],[.42,.23],[.50,.197],[.55,.197],[.64,.23],[.7,.17],[1,.17]], width:0.40, color:"#c8dcc4" }
+];
+// 使用同一份可在 file:// 下解码并导出的透明图片。
+FLOWERS.concat(VASES).forEach(function(item){
+  item.src = window.meadowImages?.[item.src] || item.src;
+});
+document.getElementById('introFlower').src = FLOWERS[5].src;
+var vaseIdx = 0;
+
+var meadow = document.getElementById('meadow');
+var hint = document.getElementById('hint');
+var bunch = document.getElementById('cursorBunch');
+var vaseCard = document.getElementById('vaseCard');
+var panel = document.getElementById('panel');
+var panelTitle = document.getElementById('panelTitle');
+var dropHint = document.getElementById('dropHint');
+var stage = document.getElementById('stage');
+var stemsSvg = document.getElementById('stemsSvg');
+var vaseImg = document.getElementById('vaseImg');
+var vaseDots = document.getElementById('vaseDots');
+var toast = document.getElementById('toast');
+
+var flowerEls = [];
+var carried = [];
+var bouquet = [];
+var pointer = { x: innerWidth/2, y: innerHeight/2 };
+var firstDeposit = true;
+var REGROW_MIN = 7000, REGROW_MAX = 14000;
+
+function rand(a,b){ return a + Math.random()*(b-a); }
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function setHint(t){ hint.innerHTML = '<span>' + t + '</span>'; }
+
+/* ================= 首屏 ================= */
+window.addEventListener('load', function(){
+  buildMeadow();
+  buildVaseDots();
+  var skipped = false;
+  function enter(){
+    if (skipped) return; skipped = true;
+    document.getElementById('intro').classList.add('fade');
+    meadow.classList.add('on');
+    flowerEls.forEach(function(el, i){
+      el.style.opacity = '0';
+      el.style.transition = 'opacity .8s ease ' + (i*0.03).toFixed(2) + 's';
+      requestAnimationFrame(function(){ el.style.opacity = '1'; });
+    });
+  }
+  if (new URLSearchParams(location.search).has('gift')){
+    document.getElementById('intro').style.display = 'none';
+    enter();
+  } else setTimeout(enter, 2400);
+  document.getElementById('intro').addEventListener('pointerdown', enter);
+});
+
+/* ================= 建花田 ================= */
+function buildMeadow(){
+  var W = innerWidth, H = innerHeight;
+  var n = Math.max(26, Math.min(48, Math.round(W*H/34000)));
+  var placed = [];
+  for (var i = 0; i < n; i++){
+    var t = Math.floor(Math.random()*FLOWERS.length);
+    var size = rand(58, 96) * FLOWERS[t].w;
+    var x, y, tries = 0, ok;
+    do {
+      ok = true;
+      x = rand(2, 92); y = rand(9, 80);
+      if (x > 80 && y > 72) { ok = false; continue; }
+      for (var j = 0; j < placed.length; j++){
+        var dx = (placed[j].x-x)*W/100, dy = (placed[j].y-y)*H/100;
+        /* 保证花朵之间互不遮挡，间距至少留出一圈空隙 */
+        if (Math.sqrt(dx*dx+dy*dy) < (placed[j].s+size)*0.62){ ok = false; break; }
+      }
+    } while(!ok && ++tries < 80);
+    if (!ok) continue;
+    placed.push({x:x, y:y, s:size});
+
+    var el = document.createElement('div');
+    el.className = 'flower';
+    el.style.left = x+'%'; el.style.top = y+'%';
+    el.style.width = size+'px';
+    el.style.setProperty('--d', rand(2.4,4.2).toFixed(2)+'s');
+    el.style.setProperty('--del', (-rand(0,4)).toFixed(2)+'s');
+    el.dataset.type = t;
+    /* 深度：大花视为近景，视差移动幅度更大 */
+    el._depth = clamp(0.5 + (size-58)/38*0.9, 0.5, 1.4);
+    var img = document.createElement('img');
+    img.src = FLOWERS[t].src; img.alt = FLOWERS[t].name || '野花';
+    el.appendChild(img);
+    meadow.appendChild(el);
+    flowerEls.push(el);
+  }
+  addFlowerGuide();
+  for (var k = 0; k < 18; k++){
+    var m = document.createElement('div');
+    m.className = 'mote';
+    var s = rand(3,9);
+    m.style.width = s+'px'; m.style.height = s+'px';
+    m.style.left = rand(0,100)+'%'; m.style.top = rand(30,105)+'%';
+    m.style.setProperty('--dx', rand(-60,60).toFixed(0)+'px');
+    m.style.setProperty('--dd', rand(9,20).toFixed(1)+'s');
+    m.style.setProperty('--ddel', (-rand(0,20)).toFixed(1)+'s');
+    meadow.appendChild(m);
+  }
+}
+
+/* 花朵旁的弧形入场引导：绕一周后停在花朵上方，首次采花后退场。 */
+function addFlowerGuide(){
+  var target = flowerEls.reduce(function(best,el){
+    var distance = Math.hypot(parseFloat(el.style.left)-43,parseFloat(el.style.top)-48);
+    return !best || distance < best.distance ? {el:el,distance:distance} : best;
+  },null);
+  if (!target) return;
+  var el = target.el;
+  el.dataset.type = 5; el.querySelector('img').src = FLOWERS[5].src;
+  el.querySelector('img').alt = '白色野花';
+  showGuide(el, 'Pick a flower', 'pickArc', .45);
+}
+
+function showGuide(el, label, id, delay){
+  var guide = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  guide.setAttribute('viewBox','0 0 156 156');
+  guide.setAttribute('class','flower-guide'); guide.setAttribute('aria-hidden','true');
+  guide.style.setProperty('--wait',delay+'s');
+  var radius = el === bunch ? 44 : Math.max(48,el.offsetWidth/2+14);
+  guide.innerHTML = '<defs><path id="'+id+'" d="M '+(78-radius)+',78 A '+radius+','+radius+' 0 0,1 '+(78+radius)+',78"/></defs><g class="guide-orbit"><text><textPath href="#'+id+'" startOffset="50%" text-anchor="middle">'+label+'</textPath></text></g>';
+  el.appendChild(guide);
+}
+
+function dismissGuides(){
+  document.querySelectorAll('.flower-guide:not(.dismissed)').forEach(function(guide){
+    guide.classList.add('dismissed');
+    setTimeout(function(){ guide.remove(); },600);
+  });
+}
+
+var firstPick = true;
+function celebratePick(){
+  showGuide(bunch,'Nice one!','niceArc',.24);
+  var best = null, score = Infinity;
+  var bounds = panel.classList.contains('open') ? panel.getBoundingClientRect() : null;
+  flowerEls.forEach(function(el){
+    if (el.classList.contains('picked')) return;
+    var rect = el.getBoundingClientRect();
+    var x = rect.left+rect.width/2, y = rect.top+rect.height/2;
+    if (bounds && x > bounds.left-60 && y > bounds.top-60) return;
+    if (x > innerWidth-165 && y > innerHeight-165) return;
+    var d = Math.hypot(x-pointer.x,y-pointer.y+40);
+    var edge = Math.min(x,innerWidth-x,y,innerHeight-y);
+    var rank = Math.abs(d-190) + Math.max(0,145-d)*4 + Math.max(0,75-edge)*8;
+    if (rank < score){ best = el; score = rank; }
+  });
+  if (best) showGuide(best,'Keep picking','keepArc',.52);
+  setHint('Nice one! Keep picking.');
+  setTimeout(dismissGuides,6600);
+}
+
+/* ================= 摘花：吸附到鼠标 ================= */
+function pickFlower(el){
+  if (!el || el.classList.contains('picked')) return;
+  dismissGuides();
+  el.classList.add('picked');
+  carried.push(+el.dataset.type);
+
+  var r = el.getBoundingClientRect();
+
+  /* 一段时间后原地重新长出同一朵花，下面什么都不留 */
+  setTimeout(function(){ regrow(el); }, rand(REGROW_MIN, REGROW_MAX));
+
+  renderBunch(r);
+  if (firstPick){ firstPick = false; celebratePick(); }
+  else if (carried.length === 1) setHint('Bring it to the vase 🏺');
+}
+
+function regrow(el){
+  if (!el.classList.contains('picked')) return;
+  el.classList.remove('picked');
+  el.querySelector('img').animate([
+    { transform:'scale(0) rotate(-40deg)' },
+    { transform:'scale(1.15) rotate(5deg)', offset:.7 },
+    { transform:'scale(1) rotate(0deg)' }
+  ], { duration:900, easing:'cubic-bezier(.34,1.4,.64,1)' });
+  var r = el.getBoundingClientRect();
+  spawnPetals(r.left + r.width/2, r.top + r.height/2, FLOWERS[+el.dataset.type].color);
+}
+
+/* 鼠标上的花束 */
+function renderBunch(source){
+  if (!carried.length){
+    dismissGuides();
+    bunch.querySelectorAll('img').forEach(function(img){ img.remove(); });
+    bunch.classList.remove('on');
+    return;
+  }
+  bunch.classList.add('on');
+  // 只给新摘的花施加提起的动作，手里已有的花让出位置。
+  var items = Array.from(bunch.querySelectorAll('img'));
+  if (items.length >= 8) items.shift().remove();
+  var img = new Image();
+  img.src = FLOWERS[carried[carried.length-1]].src;
+  img.style.setProperty('--rr',rand(-10,10)+'deg');
+  img.style.setProperty('--wd',-rand(0,2)+'s');
+  items.push(img);
+  items.forEach(function(item,i){
+    var angle = i/items.length*Math.PI*2, radius = items.length===1 ? 0 : Math.min(31,12+items.length*3);
+    item.style.setProperty('--ox',Math.cos(angle)*radius+'px');
+    item.style.setProperty('--oy',Math.sin(angle)*radius-40+'px');
+  });
+  bunch.appendChild(img);
+  if (!source || reducedMotion.matches) return;
+  var target = img.getBoundingClientRect();
+  var dx = source.left+source.width/2-target.left-target.width/2;
+  var dy = source.top+source.height/2-target.top-target.height/2;
+  var s = source.width/52, twist = rand(-7,7);
+  img.animate([
+    {translate:dx+'px '+dy+'px', scale:String(s),rotate:'0deg'},
+    {translate:dx+'px '+(dy+3)+'px',scale:String(s*.93),rotate:twist+'deg',offset:.15},
+    {translate:'0px -5px',scale:'1.06',rotate:-twist+'deg',offset:.62},
+    {translate:'0px 1.5px',scale:'.99',rotate:twist*.3+'deg',offset:.83},
+    {translate:'0px 0px',scale:'1',rotate:'0deg'}
+  ],{duration:360,easing:'ease-in-out'});
+}
+
+window.addEventListener('pointermove', function(e){
+  moveBunch(e);
+  if (gatherGesture && gatherGesture.id === e.pointerId) {
+    var hit = document.elementFromPoint(e.clientX, e.clientY);
+    var flower = hit && hit.closest('.flower');
+    if (flower && (gatherGesture.sweep || e.pointerType === 'touch')) pickFlower(flower);
+    stage.classList.toggle('drop-ready', carried.length > 0 && overDrop(e.clientX, e.clientY));
+  }
+});
+function overDrop(x, y){
+  if (panel.classList.contains('open')){
+    var pr = stage.getBoundingClientRect();
+    if (x > pr.left && x < pr.right && y > pr.top && y < pr.bottom) return true;
+  }
+  var vr = vaseCard.getBoundingClientRect();
+  return x > vr.left-10 && x < vr.right+10 && y > vr.top-10 && y < vr.bottom+10;
+}
+
+/* 点选、触摸扫选，以及从草地开始拖动采花。松手入瓶。 */
+var gatherGesture = null;
+function moveBunch(e){
+  pointer.x = e.clientX; pointer.y = e.clientY;
+  var x = clamp(e.clientX,62,innerWidth-62), y = clamp(e.clientY,102,innerHeight-22);
+  if (carried.length && e.type==='pointermove' && !reducedMotion.matches){
+    bunch.style.transition = 'left .085s ease-out, top .085s ease-out';
+  } else bunch.style.transition = '';
+  bunch.style.left = x+'px';
+  bunch.style.top = y+'px';
+}
+meadow.addEventListener('pointerdown', function(e){
+  if (!e.isPrimary || e.button !== 0) return;
+  moveBunch(e);
+  var el = e.target.closest('.flower');
+  gatherGesture = {id:e.pointerId, sweep:!el};
+  if (el) pickFlower(el);
+});
+window.addEventListener('pointerup', function(e){
+  if (!gatherGesture || gatherGesture.id !== e.pointerId) return;
+  gatherGesture = null; stage.classList.remove('drop-ready');
+  moveBunch(e);
+  if (carried.length && overDrop(e.clientX,e.clientY)) deposit();
+});
+window.addEventListener('pointercancel', function(e){
+  if (gatherGesture && gatherGesture.id === e.pointerId) {
+    gatherGesture = null; stage.classList.remove('drop-ready');
+  }
+});
+
+function replant(t, x, y){
+  var el = document.createElement('div');
+  el.className = 'flower';
+  el.style.left = (x/innerWidth*100)+'%';
+  el.style.top = (y/innerHeight*100)+'%';
+  el.style.width = rand(58, 100)+'px';
+  el.style.setProperty('--d', rand(2.4,4.2).toFixed(2)+'s');
+  el.style.setProperty('--del', '0s');
+  el.dataset.type = t;
+  el.style.opacity = '1';
+  el._depth = rand(0.6, 1.3);
+  var img = document.createElement('img');
+  img.src = FLOWERS[t].src; img.alt = FLOWERS[t].name || '野花';
+  el.appendChild(img);
+  meadow.appendChild(el);
+  flowerEls.push(el);
+  img.animate([{transform:'scale(0)'},{transform:'scale(1)'}], {duration:500, easing:'cubic-bezier(.34,1.4,.64,1)'});
+}
+
+/* ================= 入瓶 ================= */
+function deposit(){
+  if (!carried.length) return;
+  rememberEdit();
+  var opening = !panel.classList.contains('open');
+  openPanel();
+  dropHint.classList.remove('show');
+  var np = neckPos(), sr = np.sr;
+  var hand = Array.from(bunch.querySelectorAll('img'),function(img){return img.getBoundingClientRect();});
+  // 空瓶提示会改变舞台高度。新花直接按展开后的尺寸定位。
+  if (!bouquet.length) lastStageSize = null;
+  var start = performance.now();
+  carried.forEach(function(t, i){
+    var rank = bouquet.length;
+    var side = rank===0 ? 0 : (rank%2 ? -1 : 1);
+    var spread = side * [.72,.46,.35,.72,.66,.19][rank%6];
+    var w = Math.min(rand(64,82)*FLOWERS[t].w,sr.width*.26,Math.max(38,np.y*.42));
+    var reach = Math.min(np.y-w*.62,sr.width*.94,340);
+    var height = reach * [ .91,.60,.73,.39,.45,.51 ][rank%6];
+    var x = np.x + (sr.width-w)*.59*spread + rand(-7,7);
+    var y = np.y-height+rand(-9,9);
+    var f = {type:t,w:w,cx:clamp(x,w*.55,sr.width-w*.55),
+      cy:clamp(y,w*.56,np.y-w*.65),rotation:0,bend:spread*22+rand(-15,15),curl:0};
+    // 连续入瓶时尽量避开已摆好的花头，不重排旧花。
+    for (var j=0;j<8 && bouquet.length;j++){
+      if (!bouquet.some(function(other){return Math.hypot(f.cx-other.cx,f.cy-other.cy)<(f.w+other.w)*.42;})) break;
+      f.cx=rand(w*.55,sr.width-w*.55);
+      f.cy=rand(w*.56,Math.max(w*.56,np.y-w*.7));
+    }
+    bouquet.push(f);
+    if (reducedMotion.matches) return;
+    var origin = hand[i%hand.length];
+    var m = motionFor(f);
+    m.flight = {start:start+(opening?100:0)+Math.min(i,7)*52,
+      x:origin.left+origin.width/2-sr.left,y:origin.top+origin.height/2-sr.top,
+      tilt:side*10+rand(-6,6)};
+  });
+  carried = [];
+  renderBunch();
+  renderBouquet();
+  kickSpring();
+  if (firstDeposit){
+    firstDeposit = false;
+    setHint('Drag to arrange · Stretch and release to curl');
+  }
+}
+
+/* ================= 面板 ================= */
+function openPanel(){
+  vaseCard.setAttribute('aria-expanded','true');
+  panel.classList.add('open');
+}
+function closePanel(){
+  panel.classList.remove('open');
+  vaseCard.setAttribute('aria-expanded','false');
+}
+vaseCard.addEventListener('click', function(){
+  if (carried.length) { deposit(); return; }
+  openPanel();
+  renderBouquet();
+  document.getElementById('chev').focus({preventScroll:true});
+});
+document.getElementById('chev').addEventListener('click', closePanel);
+
+function updatePanelMeta(){
+  var n = bouquet.length;
+  panelTitle.innerHTML = '<span>' + (n ? 'Your Bouquet · '+n : 'Empty bouquet') + '</span>';
+  dropHint.classList.toggle('show', n === 0 && !stage.querySelector('.falling-stem'));
+  vaseCard.setAttribute('aria-label',n ? 'Open bouquet, '+n+' flowers' : 'Open your vase');
+}
+
+/* 瓶口位置（随花瓶形态变化） */
+function vaseMouth(box, model){
+  return { x:box.x+box.w*model.center, y:box.y+box.h*model.neck, spread:box.w*model.spread };
+}
+function neckPos(){
+  var sr = stage.getBoundingClientRect();
+  var vr = vaseImg.getBoundingClientRect();
+  var mouth = vaseMouth({x:vr.left-sr.left,y:vr.top-sr.top,w:vr.width,h:vr.height},VASES[vaseIdx]);
+  mouth.sr = sr;
+  return mouth;
+}
+
+/* ================= 花束渲染 + 花梗弹簧物理 ================= */
+var lastStageSize = null;
+function renderBouquet(){
+  if (dragIdx >= 0) return;
+  stage.querySelectorAll(':scope > .b-flower').forEach(function(el){ el.remove(); });
+  stemsSvg.innerHTML = '';
+  updatePanelMeta();
+  var size = stage.getBoundingClientRect();
+  if (lastStageSize && (Math.abs(size.width-lastStageSize.w)>1 || Math.abs(size.height-lastStageSize.h)>1)) {
+    bouquet.forEach(function(f){
+      f.curl = (f.curl||0)*size.width/lastStageSize.w;
+      motion.delete(f);
+      f.cx = clamp(f.cx*size.width/lastStageSize.w, (f.w||70)/2, size.width-(f.w||70)/2);
+      f.cy = clamp(f.cy*size.height/lastStageSize.h, (f.w||70)/2, size.height-(f.w||70)/2);
+    });
+  }
+  lastStageSize = {w:Math.max(1,size.width),h:Math.max(1,size.height)};
+  if (!bouquet.length) return;
+
+  var np = neckPos();
+  bouquet.forEach(function(f, i){
+    var w = f.w;
+    var el = document.createElement('div');
+    el.className = 'b-flower';
+    el.style.setProperty('--w', w+'px');
+    el.dataset.idx = i;
+    var img = document.createElement('img');
+    img.src = FLOWERS[f.type].src; img.alt = FLOWERS[f.type].name || '花';
+    el.appendChild(img);
+    stage.appendChild(el);
+
+    var path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('stroke', i%2 ? '#4d8a2f' : '#3f7a26');
+    path.setAttribute('stroke-width','3');
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke-linecap','round');
+    stemsSvg.appendChild(path);
+    flowerViews.set(f,{el:el,path:path});
+    paintFlower(f,np,i);
+  });
+}
+
+/* 花梗贝塞尔控制点：沿花梗轴法线弯出弧度，b 正/负决定弯向，0 = 直 */
+function stemCurve(nx, ny, hx, hy, b){
+  var dx = hx - nx, dy = hy - ny;
+  var len = Math.max(1, Math.sqrt(dx*dx + dy*dy));
+  var px = -dy/len, py = dx/len;
+  return {
+    c1x: nx + dx*0.28 + px*b*1.15,
+    c1y: ny + dy*0.28 + py*b*1.15,
+    c2x: nx + dx*0.72 - px*b*0.18,
+    c2y: ny + dy*0.72 - py*b*0.18
+  };
+}
+function stemAtMouth(mouth, f, i){
+  var offset = .78*Math.tanh((f.cx-mouth.x)/68) + .22*Math.sin(i*2.4);
+  var x = mouth.x + mouth.spread*offset;
+  var c = stemCurve(x,mouth.y,f.cx,f.cy,f.bend||0);
+  c.x = x; c.y = mouth.y;
+  // 瓶口处收束，避免侧拉花朵时梗底从瓶沿侧面穿出。
+  var rise = Math.max(0,mouth.y-f.cy);
+  c.c1y = Math.min(c.c1y, mouth.y-rise*.28);
+  if (f.cy <= mouth.y) c.c1x = x+clamp(c.c1x-x,-rise*.18,rise*.18);
+  else {
+    c.c1x = x+(f.cx-x)*.32;
+    c.c1y = mouth.y - Math.min(25,Math.abs(f.cx-x)*.26);
+    c.c2y = mouth.y + (f.cy-mouth.y)*.45;
+  }
+  return c;
+}
+// 面板、脱落的整枝花、分享图共用曲线。拉长后多出的梗长折回两段相切的弧线。
+function stemPath(mouth,f,i,width){
+  var c = stemAtMouth(mouth,f,i);
+  var rise = c.y-f.cy;
+  var curl = (f.curl||0)*clamp(rise/105,0,1);
+  var start = 'M'+c.x+' '+c.y+' C';
+  var end = [c.c2x,c.c2y,f.cx,f.cy].join(' ');
+  if (Math.abs(curl)<.1) return start+[c.c1x,c.c1y].join(' ')+' '+end;
+  // 在原曲线中点分割，零卷曲时与原来的弧度完全连续。
+  var ax=(c.x+c.c1x)/2, ay=(c.y+c.c1y)/2;
+  var bx=(c.c2x+f.cx)/2, by=(c.c2y+f.cy)/2;
+  var mx=(c.x+3*c.c1x+3*c.c2x+f.cx)/8;
+  var my=(c.y+3*c.c1y+3*c.c2y+f.cy)/8;
+  var tx=(c.c2x+f.cx-c.x-c.c1x)/8;
+  var ty=(c.c2y+f.cy-c.y-c.c1y)/8;
+  var intensity=clamp(Math.abs(curl)/70,0,1);
+  my += (f.knot||0)*rise*intensity;
+  mx += (f.lean||0)*Math.abs(curl);
+  var reach = Math.min(mx,width-mx)*1.68;
+  tx += clamp(curl*1.55,-reach,reach);
+  ty *= 1-(f.coil||.73)*intensity;
+  return start+[ax,ay,mx-tx,my-ty,mx,my].join(' ')+' S'+[bx,by,f.cx,f.cy].join(' ');
+}
+
+// 稳定造型写入 bouquet。瞬时速度、入瓶和回弹都只影响显示。
+var motion = new WeakMap(), flowerViews = new WeakMap();
+function motionFor(f){
+  if (!motion.has(f)){
+    motion.set(f,{cx:f.cx,cy:f.cy,bend:f.bend,curl:f.curl||0,angle:f.rotation||0,
+      vx:0,vy:0,vb:0,vc:0,va:0,scale:1,reveal:1});
+  }
+  return motion.get(f);
+}
+function paintFlower(f,np,i){
+  var view=flowerViews.get(f), m=motion.get(f);
+  if (!view) return;
+  var p=m||f, el=view.el, path=view.path;
+  el.style.left = (p.cx-f.w/2)+'px';
+  el.style.top = (p.cy-f.w/2)+'px';
+  el.style.transform = 'rotate('+(m?m.angle:f.rotation||0)+'deg) scale('+(m?m.scale:1)+')';
+  el.style.visibility = m && m.flight && !m.started ? 'hidden' : '';
+  el.style.pointerEvents = m && m.flight ? 'none' : '';
+  if (m){ m.knot=f.knot; m.lean=f.lean; m.coil=f.coil; }
+  path.setAttribute('d',stemPath(np,p,i,np.sr.width));
+  if (m && m.flight){
+    path.setAttribute('pathLength','1');
+    path.style.strokeDasharray='1 1';
+    path.style.strokeDashoffset=String(m.reveal-1);
+    path.style.opacity=String(m.reveal);
+  } else {
+    path.removeAttribute('style');
+    path.removeAttribute('pathLength');
+  }
+}
+function landFlower(m,f,now){
+  var a=m.flight, t=clamp((now-a.start)/380,0,1);
+  m.started=t>0;
+  var u=1-(1-t)**3;
+  m.cx=a.x+(f.cx-a.x)*u + a.tilt*Math.sin(Math.PI*t);
+  m.cy=a.y+(f.cy-a.y)*u-35*Math.sin(Math.PI*t);
+  m.angle=a.tilt*(1-t);
+  m.scale=(52/f.w)*(1-u)+u;
+  m.reveal=clamp((t-.42)/.58,0,1);
+  if (t>=1){
+    m.flight=null;
+    m.vy=225; m.vx=a.tilt*9; m.vb=-a.tilt*23; m.va=a.tilt*9;
+  }
+}
+var springFrame=0, previousFrame=0;
+function kickSpring(){
+  if (!springFrame){
+    previousFrame=performance.now();
+    springFrame=requestAnimationFrame(springTick);
+  }
+}
+function springTick(now){
+  var np=neckPos(), active=false;
+  var dt=clamp((now-previousFrame)/1000,.001,.04);
+  previousFrame=now;
+  bouquet.forEach(function(f,i){
+    var m=motion.get(f);
+    if (!m) return;
+    if (reducedMotion.matches) motion.delete(f);
+    else if (m.flight){
+      landFlower(m,f,now);
+      active=true;
+    } else {
+      var held = drag && dragIdx===i;
+      // 花头先归位；较长的茎弯得慢，也比花头多摆一小会。
+      var stiffness=m.recoil?255:345;
+      var damping=m.recoil?19:14;
+      var flex=clamp(Math.hypot(f.cx-np.x,f.cy-np.y)/320,.42,1.2);
+      var curlFrequency=15-3.6*flex;
+      // 固定最大积分步长，低帧率与高刷新率下保持相近的回弹时间。
+      var steps=Math.ceil(dt*120), h=dt/steps;
+      for (var j=0;j<steps;j++){
+        if (!held){
+          m.vx+=((f.cx-m.cx)*stiffness-damping*m.vx)*h;
+          m.vy+=((f.cy-m.cy)*stiffness-damping*m.vy)*h;
+          m.cx+=m.vx*h;
+          m.cy+=m.vy*h;
+        }
+        m.vb+=((f.bend-m.bend)*220-13*m.vb-m.vx*1.8)*h;
+        m.bend+=m.vb*h;
+        m.vc+=(((f.curl||0)-m.curl)*curlFrequency*curlFrequency-1.09*curlFrequency*m.vc)*h;
+        m.curl+=m.vc*h;
+        m.va+=(((f.rotation||0)-m.angle)*305-15*m.va-m.vx*.94)*h;
+        m.angle+=m.va*h;
+      }
+      var distance=Math.abs(f.cx-m.cx)+Math.abs(f.cy-m.cy)+Math.abs(f.bend-m.bend)
+        + Math.abs((f.curl||0)-m.curl)+Math.abs((f.rotation||0)-m.angle);
+      var speed=Math.abs(m.vx)+Math.abs(m.vy)+Math.abs(m.vb)+Math.abs(m.vc)+Math.abs(m.va);
+      if (distance>.08 || speed>.7) active=true;
+      else motion.delete(f);
+    }
+    paintFlower(f,np,i);
+  });
+  springFrame=active?requestAnimationFrame(springTick):0;
+}
+
+/* 下拉松手：分离的是整枝花，先短暂颤动，再沿重力方向加速。 */
+function dropBranch(f,i,np){
+  if (reducedMotion.matches) return;
+  var view=flowerViews.get(f), m=motion.get(f)||f;
+  var layer=document.createElement('div');
+  layer.className='falling-stem';
+  layer.style.top='auto';
+  layer.style.height=np.sr.height+'px';
+  layer.setAttribute('aria-hidden','true');
+  var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  var path=view.path.cloneNode(false);
+  var head=view.el.cloneNode(true);
+  head.classList.remove('dragging');
+  head.removeAttribute('data-idx');
+  svg.appendChild(path);
+  layer.append(svg,head);
+  stage.appendChild(layer);
+  var side=Math.sign(f.cx-np.x)||1;
+  var start=performance.now();
+  layer.style.transformOrigin=np.x+'px '+np.y+'px';
+  function fall(now){
+    if (!layer.isConnected) return;
+    var t=(now-start)/1000;
+    var shake=Math.sin(t*53)*Math.exp(-t*6);
+    var d=clamp((t-.125)/.57,0,1);
+    var pose={...f,cx:m.cx+shake*6,cy:m.cy+shake*2,bend:m.bend-22*shake,curl:m.curl||0};
+    path.setAttribute('d',stemPath(np,pose,i,np.sr.width));
+    head.style.left=(pose.cx-f.w/2)+'px';
+    head.style.top=(pose.cy-f.w/2)+'px';
+    head.style.transform='rotate('+((f.rotation||0)+shake*10+side*d*16)+'deg)';
+    var y=(np.sr.height-np.y+180)*d*d;
+    layer.style.transform='translate('+(side*d*12)+'px,'+y+'px) rotate('+(side*(shake*2+d*13))+'deg)';
+    layer.style.opacity=String(clamp((1-d)*4,0,1));
+    if (d<1) requestAnimationFrame(fall);
+    else {
+      layer.remove();
+      if (!bouquet.length && !stage.querySelector('.falling-stem')) renderBouquet();
+    }
+  }
+  requestAnimationFrame(fall);
+}
+
+var dragIdx=-1, drag=null;
+var footTip=document.getElementById('footTip');
+var idleTip=footTip.innerHTML;
+stage.addEventListener('pointerdown', function(e){
+  if (!e.isPrimary || e.button!==0 || drag) return;
+  if (carried.length){ deposit(); return; }
+  var el=e.target.closest('.b-flower');
+  if (!el || el.parentNode!==stage) return;
+  dragIdx=+el.dataset.idx;
+  var f=bouquet[dragIdx], sr=stage.getBoundingClientRect(), m=motion.get(f)||f;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,
+    dx:m.cx-(e.clientX-sr.left),dy:m.cy-(e.clientY-sr.top),
+    base:{...f},before:JSON.stringify(bouquet),moved:false,
+    lastX:e.clientX,lastY:e.clientY,time:e.timeStamp,vx:0,vy:0};
+  el.classList.add('dragging');
+  // 单行拖动提示替换双行说明时，保持瓶口在原处。
+  footTip.style.minHeight=footTip.getBoundingClientRect().height+'px';
+  stage.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+
+// 轻拖调整位置；沿花茎向外拉时，逐渐绷直，超过自然长度后阻力增大。
+function guideDrag(e){
+  if (!drag || e.pointerId!==drag.id) return;
+  if (!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) return;
+  var f=bouquet[dragIdx], np=neckPos(), base=drag.base;
+  var dt=Math.max(.008,(e.timeStamp-drag.time)/1000);
+  drag.vx=clamp((e.clientX-drag.lastX)/dt,-1400,1400);
+  drag.vy=clamp((e.clientY-drag.lastY)/dt,-1400,1400);
+  drag.time=e.timeStamp; drag.lastX=e.clientX; drag.lastY=e.clientY;
+  drag.moved=true;
+  var x=e.clientX-np.sr.left+drag.dx, y=e.clientY-np.sr.top+drag.dy;
+  var length=Math.hypot(base.cx-np.x,base.cy-np.y);
+  var extension=Math.hypot(x-np.x,y-np.y)-length;
+  var threshold=clamp(length*.25,34,70);
+  if (y<base.cy) threshold=Math.min(threshold,Math.max(24,base.cy*.42));
+  var pull=Math.max(extension,(base.cy-y)*.85,Math.abs(x-base.cx)*.63);
+  var strength=clamp((pull-threshold)/clamp(length*.42,64,125),0,1);
+  drag.stretch=y<np.y-24 ? strength : 0;
+  var limit=clamp((np.sr.height-np.y)*.36,29,62);
+  drag.removing=y>np.y+limit && y-base.cy>38;
+  // 自然长度内跟手，超出的部分连续压缩，拉得越远、单位位移越小。
+  var extra=Math.max(0,pull-threshold);
+  var give=clamp(length*.64,105,180);
+  var resistance=drag.stretch ? (extra-give*Math.tanh(extra/give))/pull : 0;
+  f.cx=clamp(x-(x-base.cx)*resistance,f.w*.5,np.sr.width-f.w*.5);
+  f.cy=clamp(y-(y-base.cy)*resistance,f.w*.5,np.y+limit+28);
+  var dx=f.cx-base.cx;
+  f.bend=clamp((base.bend+dx*.38)*(1-drag.stretch),-90,90);
+  f.curl=(base.curl||0)*(1-drag.stretch);
+  var m=motionFor(f);
+  m.recoil=false;
+  m.cx=f.cx; m.cy=f.cy;
+  m.vx=0; m.vy=0;
+  m.vb=clamp(m.vb-drag.vx*.075,-360,360);
+  m.va=clamp(m.va+drag.vx*.032,-115,115);
+  if (reducedMotion.matches) motion.delete(f);
+  paintFlower(f,np,dragIdx);
+  kickSpring();
+  stage.classList.toggle('pullZone',drag.removing);
+  var tip=drag.removing?'Release to let it fall':drag.stretch>0?'Release to curl the stem':'Release to place';
+  if (footTip.textContent!==tip) footTip.textContent=tip;
+}
+window.addEventListener('pointermove',guideDrag);
+
+// 随机值只在拉伸结束时采样一次。力度决定范围，方向影响左右走势。
+function shapeStem(f,gesture,np){
+  var base=gesture.base, power=gesture.stretch;
+  var dx=f.cx-base.cx, dy=f.cy-base.cy;
+  var m=motionFor(f);
+  if (power>0){
+    var recoil=Math.sqrt(power)*rand(.72,.96);
+    f.cx-=dx*recoil;
+    f.cy-=dy*recoil;
+    var side=Math.abs(dx)>28 && Math.random()<.7 ? Math.sign(dx) : (Math.random()<.5?-1:1);
+    var room=Math.min(np.sr.width*.31,Math.max(26,(np.y-f.cy)*.43));
+    var amount=Math.sqrt(power);
+    f.curl=(base.curl||0)*(1-amount)+side*room*rand(.34,1.08)*amount;
+    f.knot=rand(-.16,.16);
+    f.lean=rand(-.49,.49);
+    f.coil=rand(.26,.98);
+    f.bend=clamp(f.bend*.46+rand(-40,40)*amount,-68,68);
+    m.recoil=true;
+  } else if (f.cy>np.y-f.w*.36){
+    f.cy=np.y-f.w*.36;
+  }
+  var recent=performance.now()-gesture.time<95;
+  m.vx=recent?gesture.vx*.14:0;
+  m.vy=recent?gesture.vy*.14:0;
+  m.vb+=clamp(-dx*1.5,-150,150);
+  m.va+=clamp(dx*.45,-60,60);
+}
+function finishDrag(e,cancelled){
+  if (!drag || (e && e.pointerId!==drag.id)) return;
+  if (!cancelled && e && (e.clientX!==drag.lastX || e.clientY!==drag.lastY)) guideDrag(e);
+  var current=drag, i=dragIdx, f=bouquet[i], np=neckPos();
+  drag=null; dragIdx=-1;
+  if (stage.hasPointerCapture(current.id)) stage.releasePointerCapture(current.id);
+  stage.classList.remove('pullZone');
+  footTip.innerHTML=idleTip;
+  footTip.style.minHeight='';
+  flowerViews.get(f).el.classList.remove('dragging');
+  if (cancelled){
+    Object.assign(f,current.base);
+    motion.delete(f);
+    renderBouquet();
+    return;
+  }
+  rememberEdit(current.before);
+  if (!current.moved){
+    motionFor(f);
+    f.rotation=(f.rotation||0)+22.5;
+  } else if (current.removing){
+    dropBranch(f,i,np);
+    bouquet.splice(i,1);
+    renderBouquet();
+    return;
+  } else shapeStem(f,current,np);
+  kickSpring();
+}
+window.addEventListener('pointerup',function(e){ finishDrag(e,false); });
+window.addEventListener('pointercancel',function(e){ finishDrag(e,true); });
+stage.addEventListener('lostpointercapture',function(e){ finishDrag(e,true); });
+window.addEventListener('blur',function(){ finishDrag(null,true); gatherGesture=null; stage.classList.remove('drop-ready'); });
+
+/* 撤销保留花瓶和花束，最多 40 次。 */
+var editHistory = [];
+function rememberEdit(before){
+  var sr = stage.getBoundingClientRect();
+  editHistory.push({flowers:before || JSON.stringify(bouquet),vase:vaseIdx,size:{w:Math.max(1,sr.width),h:Math.max(1,sr.height)}});
+  if (editHistory.length > 40) editHistory.shift();
+}
+window.addEventListener('keydown',function(e){
+  if (e.target.matches && e.target.matches('input,textarea,[contenteditable="true"]')) return;
+  if (e.key === 'Escape') {
+    finishDrag(null,true); gatherGesture=null; stage.classList.remove('drop-ready');
+    if (carried.length) { carried=[]; renderBunch(); setHint('Tap a flower to pick it'); }
+    else if (shareOverlay.classList.contains('open')) document.getElementById('shareBack').click();
+    else closePanel();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !drag && !shareOverlay.classList.contains('open') && !giftOverlay.classList.contains('open')) {
+    e.preventDefault(); var prev = editHistory.pop(); if (!prev) return;
+    stage.querySelectorAll('.falling-stem').forEach(function(layer){layer.remove();});
+    bouquet = JSON.parse(prev.flowers); vaseIdx=prev.vase;
+    lastStageSize=prev.size;
+    applyVase();
+    openPanel(); renderBouquet();
+  }
+});
+
+/* ================= 花瓶形态切换（颜色小圆点） ================= */
+function buildVaseDots(){
+  VASES.forEach(function(v, i){
+    var dot = document.createElement('div');
+    dot.className = 'vopt' + (i === vaseIdx ? ' active' : '');
+    dot.title = ['Emerald glass vase','Spiral art vase','Ruffled goblet vase'][i];
+    dot.style.background = v.color;
+    dot.addEventListener('click', function(){ switchVase(i); });
+    vaseDots.appendChild(dot);
+  });
+}
+function switchVase(i){
+  if (i === vaseIdx || drag) return;
+  rememberEdit();
+  vaseIdx = i;
+  applyVase();
+  renderBouquet();
+}
+function applyVase(){
+  var model = VASES[vaseIdx], front = document.getElementById('vaseFront');
+  stage.style.setProperty('--vase-width',model.width*100+'%');
+  front.style.clipPath = 'polygon('+model.lip.map(function(p){return p[0]*100+'% '+p[1]*100+'%';}).join(',')+',100% 100%,0 100%)';
+  front.src = vaseImg.src = vaseCard.querySelector('img.vase').src = model.src;
+  vaseDots.querySelectorAll('.vopt').forEach(function(d, j){
+    d.classList.toggle('active', j === vaseIdx);
+  });
+}
+applyVase();
+
+/* ================= 清空 ================= */
+document.getElementById('trashBtn').addEventListener('click', function(){
+  if (!bouquet.length || drag) return;
+  rememberEdit();
+  bouquet = [];
+  renderBouquet();
+});
+
+/* ================= Send flowers 分享 ================= */
+var shareOverlay = document.getElementById('shareOverlay');
+var giftOverlay = document.getElementById('giftOverlay');
+var signCanvas = document.getElementById('signCanvas');
+var signCtx = signCanvas.getContext('2d');
+var signatureData = '';
+var shareSnapshot = null;
+var shareCanvas = null;
+
+function showToast(message){
+  toast.textContent = message;
+  toast.classList.add('show');
+  setTimeout(function(){ toast.classList.remove('show'); }, 1800);
+}
+
+/* 预解码并复用花朵和花瓶，缺少任一图片时停止合成。 */
+var imageCache = new Map();
+function loadArtwork(item){
+  if (!imageCache.has(item)){
+    var img = new Image();
+    img.src = item.src;
+    var ready = img.decode().then(function(){ return img; }).catch(function(error){
+      imageCache.delete(item);
+      throw error;
+    });
+    imageCache.set(item,ready);
+  }
+  return imageCache.get(item);
+}
+Promise.allSettled(FLOWERS.concat(VASES).map(loadArtwork));
+
+/* 量取当前舞台 / 瓶口 / 花瓶的真实位置（舞台坐标系，单位 px） */
+function measureStage(){
+  var sr = stage.getBoundingClientRect();
+  var np = neckPos();
+  var vr = vaseImg.getBoundingClientRect();
+  return {
+    sw: sr.width || 400,
+    sh: sr.height || 560,
+    nx: np.x, ny: np.y,
+    vase: { x: vr.left - sr.left, y: vr.top - sr.top, w: vr.width, h: vr.height }
+  };
+}
+
+/*
+ * 统一花束绘制器：输出 1080×1620（2:3）卡片。
+ * geom 为舞台坐标几何；flowers 为 {type,cx,cy,bend,w}。
+ * 自动按“花朵+瓶口+花瓶”的包围盒居中缩放，保证不裁切、不过度留白。
+ */
+var CARD_W = 1080, CARD_H = 1620;
+function composeBouquetCanvas(geom, flowers, vaseIdx){
+  var cv = document.createElement('canvas');
+  cv.width = CARD_W; cv.height = CARD_H;
+  var ctx = cv.getContext('2d');
+
+  var model = VASES[vaseIdx || 0];
+  return Promise.all([
+    loadArtwork(model),
+    Promise.all(flowers.map(function(f){ return loadArtwork(FLOWERS[f.type]); }))
+  ]).then(function(res){
+    var vi = res[0], imgs = res[1], vase = geom.vase;
+    if (!vase || !(vase.w>0 && vase.h>0)) throw Error('Missing vase geometry');
+    var mouth = vaseMouth(vase,model);
+    var nx = mouth.x, ny = mouth.y;
+
+    /* 包围盒包含所有花朵和完整花瓶。 */
+    var minX = nx, maxX = nx, minY = ny, maxY = ny;
+    function expand(x, y, r){
+      minX = Math.min(minX, x-r); maxX = Math.max(maxX, x+r);
+      minY = Math.min(minY, y-r); maxY = Math.max(maxY, y+r);
+    }
+    flowers.forEach(function(f){ expand(f.cx, f.cy, (f.w||70)*0.72); });
+    minX = Math.min(minX, vase.x); maxX = Math.max(maxX, vase.x + vase.w);
+    minY = Math.min(minY, vase.y); maxY = Math.max(maxY, vase.y + vase.h);
+
+    var pad = 120;
+    var bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+    var scale = Math.min((CARD_W - pad*2)/bw, (CARD_H - pad*2)/bh, 2.6);
+    var offX = (CARD_W - bw*scale)/2 - minX*scale;
+    var offY = (CARD_H - bh*scale)/2 - minY*scale;
+    function X(x){ return offX + x*scale; }
+    function Y(y){ return offY + y*scale; }
+
+    ctx.fillStyle = '#f5f2e9';
+    ctx.fillRect(0, 0, CARD_W, CARD_H);
+
+    function paintVase(){ ctx.drawImage(vi, X(vase.x), Y(vase.y), vase.w*scale, vase.h*scale); }
+    paintVase();
+    ctx.lineCap = 'round';
+    flowers.forEach(function(f, i){
+      var path = new Path2D(stemPath(mouth,f,i,geom.sw));
+      ctx.save();
+      ctx.translate(offX,offY);
+      ctx.scale(scale,scale);
+      ctx.strokeStyle = (i % 2) ? '#4d8a2f' : '#3f7a26';
+      ctx.lineWidth = 3;
+      ctx.stroke(path);
+      ctx.restore();
+    });
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(X(vase.x),Y(vase.y+vase.h));
+    model.lip.forEach(function(p){ctx.lineTo(X(vase.x+p[0]*vase.w),Y(vase.y+p[1]*vase.h));});
+    ctx.lineTo(X(vase.x+vase.w),Y(vase.y+vase.h));
+    ctx.closePath();
+    ctx.clip();
+    paintVase();
+    ctx.restore();
+    /* 花朵在最上层 */
+    flowers.forEach(function(f, i){
+      var im = imgs[i];
+      var w = (f.w || 70)*scale;
+      ctx.save();
+      ctx.translate(X(f.cx),Y(f.cy));
+      ctx.rotate((f.rotation || 0)*Math.PI/180);
+      ctx.drawImage(im,-w/2,-w/2,w,w);
+      ctx.restore();
+    });
+    return cv;
+  });
+}
+
+var saveBtn = document.getElementById('saveBtn');
+var linkBtn = document.getElementById('linkBtn');
+document.getElementById('sendBtn').addEventListener('click', async function(){
+  if (!bouquet.length){ setHint('Pick a few flowers first 🌼'); return; }
+  var snapshot = {
+    geom:measureStage(), vase:vaseIdx,
+    flowers:bouquet.map(function(f){return {...f};})
+  };
+  shareSnapshot = snapshot;
+  shareCanvas = null;
+  saveBtn.disabled = linkBtn.disabled = true;
+  var prev = document.getElementById('sharePreview');
+  prev.innerHTML = '<div class="pvLoading">Arranging your flowers<span class="dot">…</span></div>';
+  shareOverlay.classList.add('open');
+  setupSignCanvas();
+  try {
+    var cv = await composeBouquetCanvas(snapshot.geom,snapshot.flowers,snapshot.vase);
+    if (shareSnapshot !== snapshot) return;
+    cv.setAttribute('aria-label','Your bouquet');
+    shareCanvas = cv;
+    prev.replaceChildren(cv);
+    saveBtn.disabled = linkBtn.disabled = false;
+  } catch(error){
+    if (shareSnapshot === snapshot) prev.textContent = 'Could not load the whole bouquet. Please go back and try again.';
+  }
+});
+document.getElementById('shareBack').addEventListener('click', function(){
+  shareSnapshot = null;
+  shareCanvas = null;
+  shareOverlay.classList.remove('open');
+});
+
+/* 手写签名：高分辨率 + 中点贝塞尔平滑 + 轻微防抖 */
+var SIG_H = 120, sigW = 340;
+var signing = false, sigPts = [], sigSmooth = null;
+
+function setupSignCanvas(){
+  sigW = signCanvas.clientWidth || 340;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  signCanvas.width = Math.round(sigW * dpr);
+  signCanvas.height = Math.round(SIG_H * dpr);
+  signCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  signCtx.clearRect(0, 0, sigW, SIG_H);
+  signCtx.strokeStyle = '#2b6328';
+  signCtx.fillStyle = '#2b6328';
+  signCtx.lineWidth = 2.5;
+  signCtx.lineCap = 'round';
+  signCtx.lineJoin = 'round';
+  signatureData = '';
+}
+
+function sigPos(e){
+  var r = signCanvas.getBoundingClientRect();
+  return { x:e.clientX - r.left, y:e.clientY - r.top };
+}
+
+/* 指数平滑：滤掉鼠标高频抖动，系数越小越稳但略有延迟 */
+function stabilize(p){
+  if (!sigSmooth) { sigSmooth = { x:p.x, y:p.y }; }
+  else {
+    var k = 0.62;
+    sigSmooth.x += (p.x - sigSmooth.x) * k;
+    sigSmooth.y += (p.y - sigSmooth.y) * k;
+  }
+  /* 返回副本：避免数组里的上一点与内部平滑对象同引用、被原地改写 */
+  return { x:sigSmooth.x, y:sigSmooth.y };
+}
+
+/* 增量绘制：新点到达时只画一段中点贝塞尔，避免重复描边变粗 */
+function drawSegment(pts){
+  var n = pts.length;
+  if (n < 2) return;
+  var a, b, c, m1, m2;
+  if (n === 2){
+    a = pts[0]; b = pts[1];
+    m1 = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+    signCtx.beginPath();
+    signCtx.moveTo(a.x, a.y);
+    signCtx.lineTo(m1.x, m1.y);
+    signCtx.stroke();
+    return;
+  }
+  a = pts[n-3]; b = pts[n-2]; c = pts[n-1];
+  m1 = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+  m2 = { x:(b.x+c.x)/2, y:(b.y+c.y)/2 };
+  signCtx.beginPath();
+  signCtx.moveTo(m1.x, m1.y);
+  signCtx.quadraticCurveTo(b.x, b.y, m2.x, m2.y);
+  signCtx.stroke();
+}
+
+function cropSignature(){
+  /* 按墨迹包围盒裁剪透明边距，使收礼卡片中的签名居中且大小一致 */
+  var W = signCanvas.width, H = signCanvas.height;
+  var img = signCtx.getImageData(0, 0, W, H).data;
+  var minX = W, minY = H, maxX = -1, maxY = -1;
+  for (var y = 0; y < H; y += 2){
+    for (var x = 0; x < W; x += 2){
+      if (img[(y * W + x) * 4 + 3] > 10){
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return signCanvas.toDataURL('image/png');
+  var pad = Math.round(14 * (window.devicePixelRatio || 1));
+  minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+  maxX = Math.min(W, maxX + pad); maxY = Math.min(H, maxY + pad);
+  var cw = maxX - minX, ch = maxY - minY;
+  var out = document.createElement('canvas');
+  out.width = cw; out.height = ch;
+  out.getContext('2d').drawImage(signCanvas, minX, minY, cw, ch, 0, 0, cw, ch);
+  return out.toDataURL('image/png');
+}
+
+function endStroke(){
+  if (!signing) return;
+  signing = false;
+  if (sigPts.length === 1){
+    var p0 = sigPts[0];
+    signCtx.beginPath();
+    signCtx.arc(p0.x, p0.y, 1.3, 0, Math.PI * 2);
+    signCtx.fill();
+  }
+  signatureData = cropSignature();
+}
+
+signCanvas.addEventListener('pointerdown', function(e){
+  e.preventDefault();
+  signing = true;
+  sigPts = [];
+  sigSmooth = null;
+  var p = stabilize(sigPos(e));
+  sigPts.push(p);
+  try { signCanvas.setPointerCapture(e.pointerId); } catch(_) {}
+});
+
+signCanvas.addEventListener('pointermove', function(e){
+  if (!signing) return;
+  var events = [];
+  try {
+    if (e.getCoalescedEvents){
+      var ce = e.getCoalescedEvents();
+      if (ce && ce.length) events = Array.prototype.slice.call(ce);
+    }
+  } catch(_) {}
+  events.push(e);
+  for (var i = 0; i < events.length; i++){
+    var p = stabilize(sigPos(events[i]));
+    var prev = sigPts[sigPts.length - 1];
+    /* 距离阈值过滤微小抖动 */
+    if (prev && Math.hypot(p.x - prev.x, p.y - prev.y) < 1.1) continue;
+    sigPts.push(p);
+    drawSegment(sigPts);
+  }
+});
+
+signCanvas.addEventListener('pointerup', endStroke);
+signCanvas.addEventListener('pointercancel', endStroke);
+
+document.getElementById('signClear').addEventListener('click', function(){
+  signCtx.clearRect(0, 0, sigW, SIG_H);
+  sigPts = []; sigSmooth = null;
+  signatureData = '';
+});
+function getSignatureText(){
+  /* 用签名画布里是否有点来判断；没签则默认 */
+  if (signatureData) return 'your friend';
+  return 'a friend';
+}
+
+/* Shareable Link：生成带花束数据的链接并复制，同时预览收礼卡片 */
+document.getElementById('linkBtn').addEventListener('click', function(){
+  if (!shareSnapshot || !shareCanvas) return;
+  var geom = shareSnapshot.geom, readyCanvas = shareCanvas;
+  var payload = {
+    v: shareSnapshot.vase,
+    sw: geom ? geom.sw : (stage.clientWidth || 400),
+    sh: geom ? geom.sh : (stage.clientHeight || 560),
+    g: geom ? {
+      nx: geom.nx, ny: geom.ny,
+      vx: geom.vase.x, vy: geom.vase.y,
+      vw: geom.vase.w, vh: geom.vase.h
+    } : null,
+    f: shareSnapshot.flowers.map(function(f){
+      return {t:f.type,x:f.cx,y:f.cy,b:f.bend,w:f.w,r:f.rotation||0,
+        c:f.curl||0,k:f.knot||0,l:f.lean||0,q:f.coil||0};
+    }),
+    n: getSignatureText(),
+    note: (document.getElementById('noteInput').value || '').trim(),
+    sig: signatureData || ''
+  };
+  var url = new URL(location.href.split(/[?#]/)[0]);
+  url.searchParams.set('gift',btoa(unescape(encodeURIComponent(JSON.stringify(payload)))));
+  url = url.href;
+  openGift(payload,readyCanvas);
+  function copied(){
+    var local = location.protocol==='file:' || ['localhost','127.0.0.1'].includes(location.hostname);
+    showToast(local ? 'Local link copied. Save the image to share it.' : 'Link copied — share it with someone 🌷');
+  }
+  function fallback(){
+    var ta = document.createElement('textarea');
+    ta.value = url; document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try{ ok = document.execCommand('copy'); }catch(e){}
+    ta.remove();
+    if (ok) copied(); else showToast('Could not copy the link.');
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(url).then(copied).catch(fallback);
+  } else fallback();
+});
+
+/* Save：下载花束图片 */
+document.getElementById('saveBtn').addEventListener('click', function(){
+  if (!shareCanvas) return;
+  shareCanvas.toBlob(function(blob){
+    if (!blob) return;
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'little-wild-bouquet.png';
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); },10000);
+  },'image/png');
+});
+
+/* ================= 收礼翻转卡片 ================= */
+async function openGift(payload,readyCanvas){
+  var flowers = (payload.f || []).map(function(f){
+    return {type:f.t,cx:f.x,cy:f.y,bend:f.b,w:f.w,rotation:f.r||0,
+      curl:f.c||0,knot:f.k||0,lean:f.l||0,coil:f.q||0};
+  });
+  var gc = document.getElementById('giftCanvas');
+  try {
+    var out = readyCanvas || await composeBouquetCanvas(payloadGeom(payload),flowers,payload.v||0);
+    gc.width = CARD_W; gc.height = CARD_H;
+    gc.getContext('2d').drawImage(out,0,0);
+  } catch(error){
+    showToast('Could not load the whole bouquet. Please refresh to retry.');
+    return;
+  }
+  var nameEl = document.getElementById('giftName');
+  nameEl.innerHTML = '';
+  if (payload.sig){
+    var sigIm = document.createElement('img');
+    sigIm.className = 'giftSigImg';
+    sigIm.src = payload.sig;
+    sigIm.alt = payload.n || 'signature';
+    nameEl.appendChild(sigIm);
+  } else {
+    nameEl.textContent = payload.n || 'a friend';
+  }
+  var noteEl = document.getElementById('giftNote');
+  noteEl.textContent = payload.note ? '“' + payload.note + '”' : '';
+  /* 打开收礼层时收起右侧面板，让花田+遮罩成为背景 */
+  closePanel();
+  giftOverlay.classList.add('open');
+  shareOverlay.classList.remove('open');
+  var fc = document.getElementById('flipCard');
+  fc.classList.remove('flipped');
+  fc.classList.remove('ready');
+
+}
+
+/* 收礼链接几何还原（优先用分享时记录的真实花瓶位置） */
+function payloadGeom(p){
+  var sw = p.sw || 400, sh = p.sh || 560;
+  if (p.g){
+    return { sw:sw, sh:sh, nx:p.g.nx, ny:p.g.ny,
+      vase:{ x:p.g.vx, y:p.g.vy, w:p.g.vw, h:p.g.vh } };
+  }
+  var vase = VASES[p.v || 0];
+  var vw = Math.min(sw * vase.width,sh*.6), vh = vw;
+  var vx = (sw - vw)/2, vy = sh - vh;
+  return { sw:sw, sh:sh, nx:sw/2, ny:vy + vh*vase.neck,
+    vase:{ x:vx, y:vy, w:vw, h:vh } };
+}
+document.getElementById('flipCard').addEventListener('click', function(){
+  this.classList.add('ready');
+  this.classList.toggle('flipped');
+});
+document.getElementById('giftMake').addEventListener('click', function(){
+  giftOverlay.classList.remove('open');
+  document.getElementById('flipCard').classList.remove('flipped');
+  if (bouquet.length) openPanel();
+  /* 清掉地址栏 gift 参数，回到自己的花田 */
+  if (location.search.indexOf('gift=') > -1){
+    history.replaceState(null,'',location.pathname);
+  }
+});
+
+
+/* 页面加载时若带 gift 参数 → 直接展示收礼卡片 */
+window.addEventListener('load', function(){
+  var m = location.search.match(/[?&]gift=([^&]+)/);
+  if (m){
+    try{
+      var payload = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+      openGift(payload);
+    }catch(e){}
+  }
+});
+
+/* ================= 花瓣粒子 ================= */
+function spawnPetals(x, y, color){
+  for (var i = 0; i < 9; i++){
+    var p = document.createElement('div');
+    p.className = 'petal';
+    var s = rand(5,11);
+    p.style.width = s+'px'; p.style.height = s*0.7+'px';
+    p.style.left = x+'px'; p.style.top = y+'px';
+    p.style.background = color;
+    document.body.appendChild(p);
+    var ang = rand(0, Math.PI*2), dist = rand(35,95);
+    var dx = Math.cos(ang)*dist, dy = Math.sin(ang)*dist - 30;
+    (function(p, dx, dy){
+      p.animate([
+        { transform:'translate(0,0) rotate(0deg) scale(1)', opacity:1 },
+        { transform:'translate('+dx+'px,'+dy+'px) rotate('+rand(180,540)+'deg) scale(.4)', opacity:0 }
+      ], { duration:rand(500,850), easing:'cubic-bezier(.2,.7,.4,1)' }).onfinish = function(){ p.remove(); };
+    })(p, dx, dy);
+  }
+}
+
+window.addEventListener('resize', function(){
+  if (panel.classList.contains('open')) renderBouquet();
+});
+
+/* 花田微风由 CSS 保持。指针拂过时，只让附近的花茎受力、回弹。 */
+var reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+var bgLayer = document.getElementById('bgLayer');
+var breezeFrame = 0, lastTick = 0, parX = 0, parTarget = 0;
+function startBreeze(){
+  if (breezeFrame) return;
+  lastTick = performance.now();
+  breezeFrame = requestAnimationFrame(bendFlowers);
+}
+meadow.addEventListener('pointermove', function(e){
+  if (!e.isPrimary || reducedMotion.matches) return;
+  var w = innerWidth, h = innerHeight;
+  parTarget = e.pointerType === 'touch' ? 0 : e.clientX/w-.5;
+  flowerEls.forEach(function(el){
+    // 以静止时的花心计算距离，避免摆动本身反复触发悬停。
+    var size = parseFloat(el.style.width);
+    var x = parseFloat(el.style.left)*w/100+size/2-parX*(5+9*el._depth);
+    var y = parseFloat(el.style.top)*h/100+size/2;
+    var dx = (e.clientX-x)/size, dy = (e.clientY-y)/size;
+    var influence = Math.max(0,1-(dx*dx+dy*dy)/.81);
+    var stem = el._stem;
+    if (!stem && !influence) return;
+    if (!stem) stem = el._stem = {angle:0,speed:0};
+    stem.aim = el.classList.contains('picked') ? 0 : influence*(dx*9+clamp(e.movementX*.13,-1.5,1.5));
+  });
+  startBreeze();
+});
+function releaseBreeze(){
+  parTarget = 0;
+  flowerEls.forEach(function(el){ if (el._stem) el._stem.aim = 0; });
+  startBreeze();
+}
+meadow.addEventListener('pointerleave',releaseBreeze);
+meadow.addEventListener('pointercancel',releaseBreeze);
+window.addEventListener('blur',releaseBreeze);
+reducedMotion.addEventListener('change',releaseBreeze);
+
+function bendFlowers(now){
+  var dt = clamp((now-lastTick)/1000,.001,.032);
+  lastTick = now;
+  var shifting = parX !== parTarget;
+  if (shifting){
+    parX += (parTarget-parX)*(1-Math.exp(-5*dt));
+    if (Math.abs(parTarget-parX)<.001 || reducedMotion.matches) parX = parTarget;
+    bgLayer.style.translate = (-parX*6)+'px 0';
+  }
+  var active = parX !== parTarget;
+  flowerEls.forEach(function(el){
+    if (shifting) el.style.translate = (-parX*(5+9*el._depth))+'px 0';
+    var stem = el._stem;
+    if (!stem) return;
+    // 触碰的力很快消散，花头因惯性轻轻越过原位再停稳。
+    stem.speed += ((stem.aim-stem.angle)*205-stem.speed*12)*dt;
+    stem.angle += stem.speed*dt;
+    stem.aim *= Math.exp(-3.5*dt);
+    if (reducedMotion.matches || el.classList.contains('picked') ||
+        (Math.abs(stem.angle)+Math.abs(stem.aim)+Math.abs(stem.speed)*.1 < .016)){
+      el.style.rotate = '';
+      el._stem = null;
+    } else {
+      el.style.rotate = clamp(stem.angle,-4,4).toFixed(3)+'deg';
+      active = true;
+    }
+  });
+  breezeFrame = active ? requestAnimationFrame(bendFlowers) : 0;
+}
+
+updatePanelMeta();
+</script>
+</body>
+</html>
